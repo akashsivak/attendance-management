@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react'
 import api from "../services/api";
+import { useQuery,useIsMutating,useQueryClient, useMutation } from '@tanstack/react-query';
 const Students = () => {
-  const [students,setStudents] = useState([])
   const [showform,setShowForm] = useState(false)
   const [isEditing,setIsEditing] = useState(false);
    const initialFormData = {
@@ -19,17 +19,22 @@ const Students = () => {
      password:"",
   }
   const [formData,setFormData] =  useState (initialFormData)
+
  
 const fetchStudents = async()=>{
       const response = await api.get("/students")
-      setStudents(response.data.students);
+      console.log(response.data)
+      return response.data.students
     }
 
-
-  useEffect(()=>{
-    fetchStudents()
-  },[])
-
+    const{
+      data:students = [],
+      isLoading,
+      error,
+    }=useQuery({
+      queryKey:["students"],
+      queryFn:fetchStudents,
+    })
 
   const handleChange = (event)=>{
    
@@ -41,20 +46,91 @@ const fetchStudents = async()=>{
     })
 
   }
+
+
+  const addStudent = async(formData)=>{
+    const response = await api.post("/students",formData)
+    return response.data
+  }
+  
+    const queryClient = useQueryClient();
+
+   const addStudentMutation = useMutation({
+    mutationFn:addStudent,
+   
+    onSuccess:()=>{
+      queryClient.invalidateQueries({
+        queryKey:["students"]
+      });
+
+
+ setFormData(initialFormData);
+    setShowForm(false);
+    setIsEditing(false);
+
+    },
+    onError:(error)=>{
+    console.log(error)
+
+    }
+
+   })
+
+   const updateStudent = async(formData)=>{
+    const response = await api.put(`/students/${formData.studentId}`,formData)
+    return response.data
+   }
+
+   const updateStudentMutation = useMutation({
+    mutationFn:updateStudent,
+
+
+    onSuccess:()=>{
+      queryClient.invalidateQueries({
+        queryKey:["students"]
+      })
+      setFormData(initialFormData)
+      setIsEditing(false)
+      setShowForm(false);
+    },
+    onError:(error)=>{
+      console.log(error)
+    }
+   })
+ 
+   const deleteStudent = async(studentId)=>{
+    const response = await api.delete(`/students/${studentId}`);
+      return response.data;
+   }
+
+   const  deleteStudentMutation = useMutation({
+    mutationFn:deleteStudent,
+   
+    onSuccess:()=>{
+      queryClient.invalidateQueries({
+        queryKey:["students"]
+       })
+    
+    },
+    onError:(error)=>{
+        console.log(error)
+    }
+
+
+   })
+
+
+
    
   const handleSubmit = async (event)=>{
     event.preventDefault()
     try{
       if(isEditing){
-        await api.put(`/students/${formData.studentId}`,formData)
+       updateStudentMutation.mutate(formData)
       }else{
-          await api.post("/students",formData)
+          addStudentMutation.mutate(formData);
       }
-     console.log(formData)
-    await fetchStudents();
-    setFormData(initialFormData);
-    setShowForm(false);
-    setIsEditing(false);
+   
     }
     catch(error){
      console.log(error)
@@ -71,8 +147,16 @@ const fetchStudents = async()=>{
   }
 
   const handleDelete = async (studentId)=>{
-            await  api.delete(`/students/${studentId}`)
+            deleteStudentMutation.mutate(studentId)
             await fetchStudents();
+  } 
+
+  if(isLoading){
+    return <h1>Loading...</h1>
+  }
+
+  if(error){
+    return <h1>{error.message}</h1>
   }
  
 

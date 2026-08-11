@@ -2,33 +2,41 @@ import React, { useEffect, useState } from 'react'
 import api from '../services/api';
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 const Attendance = () => {
-
-  const [students,setStudents] = useState([]);
   const [attendance,setAttendance] = useState({})
-  const [attendanceHistory,setAttendanceHistory] = useState([]);
   const [editingAttendance,setEditingAttendance] = useState(null);
   const [searchTerm,setSearchTerm] = useState("");
   const [filterDate,setFilterDate] = useState("");
  
 
- useEffect(()=>{
-  
-  const fetchStudents = async()=>{
-
+ const fetchStudents = async()=>{
    const response = await api.get("/students")
-   console.log(response.data.students);
-   setStudents(response.data.students)
-   const attendanceData = {}
-   response.data.students.forEach((student)=>{
-   attendanceData[student._id] = "Present"
-   })
-   setAttendance(attendanceData);
+    return response.data.students
+ }
+ 
+ const{
+  data:students =[],
+  isLoading,
+  error,
+ }=useQuery({
+  queryKey:["students"],
+  queryFn:fetchStudents,
+ });
 
-  }
-  fetchStudents();
-  
- },[])
+
+
+ useEffect(()=>{
+   
+  const attendanceData = {}
+
+  students.forEach((student)=>{
+    attendanceData[student._id] = "Present"
+  });
+  setAttendance(attendanceData);
+ },[students])
+
+ 
 
  const handleAttendanceChange = (studentId,status)=>{
         setAttendance({
@@ -37,6 +45,26 @@ const Attendance = () => {
         })
  }
 
+   const queryClient = useQueryClient();
+    const addAttendance = async(attendanceData)=>{
+    const response = await api.post("/attendance",attendanceData);
+    return response.data
+    };
+
+    const addAttendanceMutation = useMutation({
+      mutationFn:addAttendance,
+
+      onSuccess:()=>{
+        queryClient.invalidateQueries({
+          queryKey:["attendance"],
+        })
+      },
+
+
+      onError:(error)=>{
+        console.log(error);
+      }
+    })
   
  const handleSubmit = async () => {
   if(editingAttendance ===null){
@@ -49,29 +77,50 @@ const Attendance = () => {
             remarks: "Good Student",
             markedBy: "6a58b266613aacb24d48115b"
         };
-    });
-const response = await api.post("/attendance", attendanceData);
-  fetchAttendance()
-console.log("POST RESPONSE", response.data);
+    }); 
+
+    addAttendanceMutation.mutate(attendanceData)
+
   }else{
     const updateBody = {
       status:Object.values(attendance)[0],
       remarks:remarks
     }
-    const response = await api.put(`/attendance/${editingAttendance}`,updateBody)
-     await fetchAttendance();
-    setEditingAttendance(null);
-    setAttendance({})
+    updateAttedanceMutation.mutate({
+      attendanceId:editingAttendance,
+      updateBody
+    })
   }
 
 }
   
+const updateAttedance = async({attendanceId,updateBody})=>{
+   const response = await api.put(`/attendance/${attendanceId}`,updateBody)
+   return response.data;
+} 
+
+
+const updateAttedanceMutation = useMutation({
+  mutationFn:updateAttedance,
+
+  onSuccess:()=>{
+    queryClient.invalidateQueries({
+      queryKey:["attendance"],
+    });
+
+    setEditingAttendance(null);
+    setAttendance({});
+  },
+
+  onError:(error)=>{
+    console.log(error)
+  }
+
+
+})
 
   
-  useEffect(()=>{
-
-  fetchAttendance();
-  },[])
+  
 
   const fetchAttendance = async () => {
     console.log("GET API CALLED");
@@ -80,16 +129,27 @@ console.log("POST RESPONSE", response.data);
 
     console.log("GET RESPONSE", response.data);
 
-    setAttendanceHistory(response.data.attendance);
+    return response.data.attendance
 
  }
+ 
+ const{
+  data:attendanceHistory = [],
+  isLoading:attendanceLoading,
+  error:attendanceError,
+ }=useQuery({
+  queryKey:["attendance"],
+  queryFn:fetchAttendance,
+ })
+ 
+
   
  const handleAttendanceEdit = async (record)=>{
    setEditingAttendance(record._id); 
    console.log(record);
    console.log(record.studentId);
    console.log("Student ID:", record.studentId._id);
- {  setAttendance(
+ {  setAttendance(  
     { [record.studentId._id]:record.status
  }
   
@@ -97,14 +157,37 @@ console.log("POST RESPONSE", response.data);
    }
  } 
 
+ 
+ const deleteAttendance = async(attendanceId)=>{
+  await api.delete(`/attendance/${attendanceId}`)
+ }
+
+
+ const deleteAttendanceMutation = useMutation({
+  mutationFn:deleteAttendance,
+
+    
+  onSuccess:()=>{
+    queryClient.invalidateQueries({
+      queryKey:["attendance"]
+    })
+  },
+
+  onError:(error)=>{
+    console.log(error);
+  }
+
+ })
+
+
+
 const handleDelete = async (attendanceId)=>{
  const confirmDelete = window.confirm("Are you sure you want to delete this record")
   
  if(!confirmDelete){
   return;
  }
-  await api.delete(`/attendance/${attendanceId}`)
-   await fetchAttendance();
+  deleteAttendanceMutation.mutate(attendanceId)
 }
 
  const handleExportPdf = ()=>{
