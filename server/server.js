@@ -14,7 +14,7 @@ const app = express()
 app.use(cors({
     origin: [
         "http://localhost:5173",
-        "https://attendance-maanagement.netlify.app/"
+        "https://attendance-maanagement.netlify.app"
     ],
     credentials: true,
 }));
